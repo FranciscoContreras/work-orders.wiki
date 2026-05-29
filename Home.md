@@ -77,9 +77,9 @@ The whole plugin runs on three inputs: **right-click**, **sneak + right-click**,
 | **Assign a job** | Right-click the golem holding a Work Order | Owner / trusted |
 | **Set pickup → drop-off** | Tap a container, then tap another (within 30s) | Owner / trusted |
 | **Open the filter** | Sneak + right-click the golem holding the Work Order *(Courier / Restocker)* | Owner / trusted |
-| **Whistle (locate)** | Sneak + right-click the air holding a **copper ingot** — nearby owned golems glow | Owner |
+| **Whistle (recall)** | Sneak + right-click the air holding a **copper ingot** — nearby owned golems light up and walk to you; whistle again to dismiss | Owner |
 | **Wax** | Right-click with a **honeycomb** (vanilla waxing) | Anyone* |
-| **Follow / stay** | Sneak + right-click empty-handed | Owner / trusted |
+| **Follow / heel** | Sneak + right-click empty-handed — the golem follows you (teleporting to catch up if it falls behind), pausing its job | Owner / trusted |
 | **Inspect** | Right-click empty-handed — shows job, route, oxidation, owner | Anyone |
 
 <sub>*Configurable — see `ownership.wax-anyone`.</sub>
@@ -131,9 +131,9 @@ Keep the copper-and-paper frame and swap the bottom-center tool for the other jo
 ## Caring for your golems
 
 - **Wax** — right-click with a honeycomb to stop oxidation (vanilla).
-- **Whistle** — sneak + right-click the air holding a copper ingot to glow your nearby golems.
+- **Whistle (recall)** — sneak + right-click the air holding a copper ingot to call your nearby golems to your side; whistle again to send them back to work.
 - **Inspect** — right-click empty-handed to see a golem's job, route, and oxidation at a glance.
-- **Follow / stay** — sneak + right-click empty-handed to toggle a golem following you (pauses hauling while it follows).
+- **Follow / heel** — sneak + right-click empty-handed to toggle a golem following you. It walks to you and teleports to catch up (like a pet wolf) if it falls too far behind or can't path; hauling pauses while it follows.
 - **Oxidation** — golems oxidise slowly over time. It's a *soft* cost: a fully-oxidised (frozen) golem stops working and glows so you can find it; scrape it with an axe to bring it back. Never lethal. Optionally, efficiency can scale with oxidation (`oxidation.efficiency-scales-with-oxidation`).
 
 ---
@@ -197,17 +197,19 @@ Full `config.yml` reference. Every value below has a sensible default; edit and 
 | --- | --- | --- |
 | `trusted-only-retask` | `true` | Only the golem's owner (or `workorders.admin`) may re-task it. |
 | `wax-anyone` | `true` | Anyone may wax a golem with honeycomb. If false, owner/admin only. |
-| `whistle-enabled` | `true` | Enable the whistle-to-locate feature. |
-| `whistle-item` | `COPPER_INGOT` | Item held (sneak + right-click air) to glow your nearby golems. |
+| `whistle-enabled` | `true` | Enable the whistle (call your nearby golems to your side; whistle again to dismiss). |
+| `whistle-item` | `COPPER_INGOT` | Item held (sneak + right-click air) to whistle your nearby golems to you. |
 | `whistle-radius` | `48.0` | Whistle range in blocks. |
-| `whistle-glow-seconds` | `4` | How long golems glow after a whistle. |
+| `whistle-glow-seconds` | `4` | How long golems glow when whistled. |
+| `follow-max-distance` | `18.0` | A following golem teleports to catch up if it falls more than this far from its owner (or can't path, or is in another world). |
+| `follow-stop-distance` | `3.0` | A following golem stops and heels once within this many blocks of its owner. |
 | `consume-role-item` | `false` | If true, assigning a job consumes the held item; if false, it's only copied onto the golem as a label. |
 
 ### `native-ai`
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `suppress-native-sort` | `auto` | `auto` = suppress the native sorting goal only if a removable one exists at runtime, else coexist. `off` = always coexist. |
+| `suppress-native-sort` | `auto` | `auto` = disable native item pickup on managed golems, so the vanilla sorting brain can't ferry their items off to chests. `off` = leave vanilla pickup/sorting alone. |
 
 ### `gating`
 
@@ -242,8 +244,8 @@ work-orders:
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `restocker.default-threshold` | `64` | "Keep topped up to N" when a Restocker has no explicit threshold. |
-| `janitor.radius` | `6` | How far (blocks) a Janitor vacuums dropped items (capped at 16). |
-| `farmhand.radius` | `4` | How far (blocks) a Farmhand tends crops (capped at 8). |
+| `janitor.radius` | `8` | How far (blocks) a Janitor vacuums dropped items (capped at 48). |
+| `farmhand.radius` | `8` | How far (blocks) a Farmhand tends crops (capped at 48). |
 | `oxidation.efficiency-scales-with-oxidation` | `false` | If true, golems work slower as they oxidise (before freezing). |
 | `feedback.intensity` | `normal` | `off` / `subtle` / `normal` / `lively` — scales particles &amp; sounds. |
 | `feedback.sounds` | `true` | Play feedback sounds. |
@@ -262,7 +264,7 @@ All player-facing strings live in **`messages.yml`** (MiniMessage formatting) �
 The technical details, for server admins and the curious.
 
 - **Built on the first-class Copper Golem API.** Work Orders uses only the stable Bukkit/Paper API (`CopperGolem`, `Pathfinder`, inventory APIs) — no NMS, no reflection into server internals — so it stays portable across server forks.
-- **Coexists with native sorting.** A copper golem's vanilla item-sorting behaviour is **brain-internal and not removable** through the public Goal API (only `minecraft:has_rider` is exposed). Work Orders is designed to operate in a non-overlapping envelope and **coexist** with it; `suppress-native-sort: auto` simply finds nothing to remove and coexists. Use `/wo spike` to inspect a golem's exposed goals.
+- **Tames native sorting.** A copper golem's vanilla item-sorting behaviour is **brain-internal and not removable** through the public Goal API (only `minecraft:has_rider` is exposed). Because that brain only acts on items the golem can pick up, `suppress-native-sort: auto` (the default) **disables native item pickup** on managed golems — starving the behaviour so it can't drag a golem off-task (e.g. carrying a Farmhand's dropped produce off to a chest). Set `off` to leave vanilla pickup/sorting untouched. Use `/wo spike` to inspect a golem's exposed goals.
 - **Never dupes, never voids.** The only place an in-transit item lives is the golem's main hand. Pulls are atomic (remove-from-source + place-in-hand in one synchronous step); deposits use leftover-returning inventory merges with correct furnace/brewing slot semantics. If a destination is full the golem carries the cargo back or idles holding it — items are never dropped on the ground or deleted. On death, cargo and the job item drop and are recoverable.
 - **Cheap and player-gated.** A slice-and-stagger scheduler processes a fraction of tracked golems each tick, and a distance gate skips any golem with no player within `active-radius`. Golems with no nearby player **hibernate** — which doubles as the economy guard (no offline/AFK item flow).
 - **Survives restarts.** Each managed golem's state (job, route, filter, owner) is stored in its **persistent data container**, so it survives chunk unloads, server restarts, and even spawn-egg capture.
@@ -287,7 +289,7 @@ The technical details, for server admins and the curious.
 git clone https://github.com/FranciscoContreras/work-orders.git
 cd work-orders
 ./gradlew build
-# → build/libs/WorkOrders-1.0.0.jar
+# → build/libs/WorkOrders-1.0.3.jar
 ```
 
 Requires a **JDK 21+**. The build pulls the Paper API from Maven Central + the PaperMC repo; no other setup needed.
